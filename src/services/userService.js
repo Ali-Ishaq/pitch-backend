@@ -86,6 +86,19 @@ async function verifyUserById(id) {
   return rows[0] || null;
 }
 
+async function updateOtpById(id, otp, otpExpiresAt) {
+  const query = `
+    UPDATE users
+    SET otp = $2,
+        otp_expires_at = $3
+    WHERE id = $1
+    RETURNING id, name, email, role, business_name, is_verified, created_at
+  `;
+
+  const { rows } = await pool.query(query, [id, otp, otpExpiresAt]);
+  return rows[0] || null;
+}
+
 async function deleteUserByIdAndRole(id, role) {
   const query = `
     DELETE FROM users
@@ -114,6 +127,7 @@ module.exports = {
   findByEmail,
   findByEmailAndRole,
   verifyUserById,
+  updateOtpById,
   deleteUserByIdAndRole,
   getUsersByRole,
 };

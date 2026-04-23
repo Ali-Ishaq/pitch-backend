@@ -27,9 +27,13 @@ function createSequelizeInstance() {
 }
 
 function createMigrator(sequelize) {
+  const migrationsGlob = path
+    .join(__dirname, "migrations", "*.sql")
+    .replace(/\\/g, "/");
+
   return new Umzug({
     migrations: {
-      glob: path.join(__dirname, "migrations", "*.sql"),
+      glob: migrationsGlob,
       resolve: ({ name, path: filePath, context }) => ({
         name,
         up: async () => {
@@ -56,6 +60,14 @@ async function runMigrations() {
 
   try {
     await sequelize.authenticate();
+
+    const discoveredMigrations = await migrator.migrations();
+    if (discoveredMigrations.length === 0) {
+      throw new Error(
+        "No SQL migrations were discovered. Verify the migrations directory and glob pattern.",
+      );
+    }
+
     const appliedMigrations = await migrator.up();
     return appliedMigrations.map((migration) => migration.name);
   } finally {

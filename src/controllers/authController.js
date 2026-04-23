@@ -11,7 +11,7 @@ const {
 const { sendOtpEmail } = require("../utils/emailService");
 const { sendSuccess, sendError } = require("../utils/responseHelper");
 
-const ALLOWED_ROLES = new Set(["user", "business", "admin"]);
+const ALLOWED_ROLES = new Set(["user", "business"]);
 
 function isEmailValid(email) {
   return /^\S+@\S+\.\S+$/.test(email);
@@ -44,15 +44,24 @@ async function register(req, res, next) {
     }
 
     if (!isRoleValid(role)) {
-      return sendError(res, "role must be one of: user, business, admin", 400);
+      return sendError(res, "role must be one of: user, business", 400);
     }
 
     if (role === "business" && !businessName) {
       return sendError(res, "business_name is required for business role", 400);
     }
 
-    const existingUser = await userService.findByEmail(email.toLowerCase());
+    const normalizedEmail = email.toLowerCase();
+    const existingUser = await userService.findByEmail(normalizedEmail);
     if (existingUser) {
+      if (!existingUser.is_verified) {
+        return sendError(
+          res,
+          "Email already registered but not verified. Request a new OTP",
+          409,
+        );
+      }
+
       return sendError(res, "Email already registered", 409);
     }
 
@@ -62,7 +71,7 @@ async function register(req, res, next) {
 
     const createdUser = await userService.createUser({
       name,
-      email: email.toLowerCase(),
+      email: normalizedEmail,
       password: passwordHash,
       role,
       businessName,
@@ -70,7 +79,7 @@ async function register(req, res, next) {
       otpExpiresAt,
     });
 
-    await sendOtpEmail(email.toLowerCase(), otp);
+    await sendOtpEmail(name, normalizedEmail, otp);
 
     return sendSuccess(
       res,
@@ -99,7 +108,7 @@ async function verifyOtp(req, res, next) {
     }
 
     if (!isRoleValid(role)) {
-      return sendError(res, "role must be one of: user, business, admin", 400);
+      return sendError(res, "role must be one of: user, business", 400);
     }
 
     const existingUser = await userService.findByEmailAndRole(
@@ -136,22 +145,56 @@ async function verifyOtp(req, res, next) {
   }
 }
 
-async function login(req, res, next) {
+async function resendOtp(req, res, next) {
   try {
-    const { email, password, role } = req.body;
+    const { email, role } = req.body;
 
-    if (!email || !password || !role) {
-      return sendError(res, "email, password and role are required", 400);
+    if (!email || !role) {
+      return sendError(res, "email and role are required", 400);
+    }
+
+    if (!isEmailValid(email)) {
+      return sendError(res, "Invalid email format", 400);
     }
 
     if (!isRoleValid(role)) {
-      return sendError(res, "role must be one of: user, business, admin", 400);
+      return sendError(res, "role must be one of: user, business", 400);
     }
 
-    const existingUser = await userService.findByEmailAndRole(
-      email.toLowerCase(),
-      role,
-    );
+    const normalizedEmail = email.toLowerCase();
+    const existingUser = await userService.findByEmailAndRole(normalizedEmail, role);
+
+    if (!existingUser) {
+      return sendError(res, "User not found", 404);
+    }
+
+    if (existingUser.is_verified) {
+      return sendError(res, "Account is already verified. Please login.", 400);
+    }
+
+    const otp = generateOtp();
+    const otpExpiresAt = getOtpExpiryDate();
+
+    await userService.updateOtpById(existingUser.id, otp, otpExpiresAt);
+    await sendOtpEmail(existingUser.name, normalizedEmail, otp);
+
+    return sendSuccess(res, {
+      message: "A new OTP has been sent to your email",
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function login(req, res, next) {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return sendError(res, "email and password are required", 400);
+    }
+
+    const existingUser = await userService.findByEmail(email.toLowerCase());
     if (!existingUser) {
       return sendError(res, "Invalid credentials", 401);
     }
@@ -205,5 +248,6 @@ async function login(req, res, next) {
 module.exports = {
   register,
   verifyOtp,
+  resendOtp,
   login,
 };

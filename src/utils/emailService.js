@@ -7,34 +7,45 @@ function getTransporter() {
     return transporter;
   }
 
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
+  const { NODE_MAILER_USER, NODE_MAILER_PASS } = process.env;
 
-  if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) {
-    throw new Error("SMTP credentials are not fully configured");
+  if (!NODE_MAILER_USER || !NODE_MAILER_PASS) {
+    throw new Error("Nodemailer credentials are not fully configured");
   }
 
   transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(SMTP_PORT),
-    secure: Number(SMTP_PORT) === 465,
+    service: "gmail",
     auth: {
-      user: SMTP_USER,
-      pass: SMTP_PASS,
+      user: NODE_MAILER_USER,
+      pass: NODE_MAILER_PASS,
     },
   });
 
   return transporter;
 }
 
-async function sendOtpEmail(toEmail, otp) {
-  const from = process.env.EMAIL_FROM || process.env.SMTP_USER;
+async function sendOtpEmail(name, toEmail, otp) {
+  const from = process.env.NODE_MAILER_USER;
   const otpExpiryMinutes = process.env.OTP_EXPIRY_MINUTES || "10";
 
   await getTransporter().sendMail({
     from,
     to: toEmail,
-    subject: "Your OTP verification code",
-    text: `Your OTP code is ${otp}. It will expire in ${otpExpiryMinutes} minutes.`,
+    subject: "Pitch - Email Verification Code",
+    text: `Dear ${name},
+
+Thank you for using Pitch.
+
+Your one-time verification code is:
+
+${otp}
+
+This code is valid for ${otpExpiryMinutes} minutes.
+
+If you did not request this verification, please ignore this email.
+
+Regards,
+Pitch Team`,
   });
 }
 
