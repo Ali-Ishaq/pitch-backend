@@ -55,11 +55,7 @@ async function register(req, res, next) {
     const existingUser = await userService.findByEmail(normalizedEmail);
     if (existingUser) {
       if (!existingUser.is_verified) {
-        return sendError(
-          res,
-          "Email already registered but not verified. Request a new OTP",
-          409,
-        );
+        return sendError(res, "Email already registered", 409);
       }
 
       return sendError(res, "Email already registered", 409);
@@ -162,7 +158,10 @@ async function resendOtp(req, res, next) {
     }
 
     const normalizedEmail = email.toLowerCase();
-    const existingUser = await userService.findByEmailAndRole(normalizedEmail, role);
+    const existingUser = await userService.findByEmailAndRole(
+      normalizedEmail,
+      role,
+    );
 
     if (!existingUser) {
       return sendError(res, "User not found", 404);
@@ -204,6 +203,10 @@ async function login(req, res, next) {
         res,
         "Please verify your email with OTP before logging in",
         403,
+        {
+          email: existingUser.email,
+          role: existingUser.role,
+        },
       );
     }
 

@@ -5,11 +5,16 @@ function sendSuccess(res, data = {}, statusCode = 200) {
   });
 }
 
-function sendError(res, message = "Something went wrong", statusCode = 500) {
-  return res.status(statusCode).json({
+function sendError(res, message = "Something went wrong", statusCode = 500, data) {
+  const response = {
     success: false,
     message,
-  });
+  };
+
+  if (data !== undefined) {
+    response.data = data;
+  }
+  return res.status(statusCode).json(response);
 }
 
 module.exports = {
